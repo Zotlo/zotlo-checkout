@@ -691,6 +691,8 @@ export type FormConfig = {
   success: FormSuccess;
   /** Not available on the card update form */
   postPaymentOffers?: FormPostPaymentOffers;
+  /** Console preview only, position of the offer rendered on the post payment offers page */
+  previewOfferIndex?: number;
   paymentData?: FormPaymentData;
   packageInfo?: PackageInfoType;
   providerConfigs?: ProviderConfigs;
