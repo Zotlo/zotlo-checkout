@@ -7,6 +7,7 @@ import selectElement from '../html/select.html?raw'
 import selectItemElement from '../html/select-item.html?raw'
 import paymentSuccessElement from '../html/payment-success.html?raw'
 import postPaymentOffersElement from '../html/post-payment-offers.html?raw'
+import postPaymentOffersProgressElement from '../html/post-payment-offers-progress.html?raw'
 import paymentDetailsElement from '../html/payment-details.html?raw'
 import additionalPurchaseDetailsElement from '../html/additional-purchase-details.html?raw'
 import paymentHeaderElement from '../html/payment-header.html?raw'
@@ -27,6 +28,7 @@ import { template } from "../utils/template";
 import { DesignTheme, type FormConfig, type FormSuccess, type PaymentDetail, PaymentProvider, SuccessTheme, SavedCardsGroupName, type SavedCreditCardData, type FormPaymentData, type FooterInfo, PackageCondition, PackageType } from './types'
 import { FORM_ITEMS } from './fields'
 import { getCardInfoFromCardNumber } from '../utils/getCardMask';
+import { getOfferStyleVariables } from '../utils/createStyle';
 
 export function createSelect(payload: {
   name: string;
@@ -855,7 +857,17 @@ export function createPostPaymentOffersPage(params: {
     ZOTLO_ADDRESS_TEXT: '',
   });
 
+  /** Shown only on this page, so the special offers step is always the current one */
+  const progressSteps = template(postPaymentOffersProgressElement, {
+    PAYMENT_TEXT: $t('postPaymentOffers.progressSteps.payment'),
+    SPECIAL_OFFER_TEXT: $t('postPaymentOffers.progressSteps.specialOffer', {
+      count: offers.offersSettings?.length || 1
+    }),
+    COMPLETE_TEXT: $t('postPaymentOffers.progressSteps.complete'),
+  });
+
   const htmlText = template(postPaymentOffersElement, {
+    PROGRESS_STEPS: progressSteps,
     INFO_TEXT: $t('postPaymentOffers.successfullMessageInfo'),
     SHOW_TITLE: !!offerSettings.title?.show && !!title?.trim(),
     TITLE: title,
@@ -871,7 +883,17 @@ export function createPostPaymentOffersPage(params: {
     FOOTER: offerFooter,
   });
 
-  return !!mountCheckoutScreen(htmlText, 'offers');
+  const screen = mountCheckoutScreen(htmlText, 'offers');
+
+  if (!screen) return false;
+
+  // The checkout root style is built before the payment, when the displayed offer
+  // is not known yet, so the offer's own variables are scoped to its element
+  for (const [name, value] of Object.entries(getOfferStyleVariables(config, offerIndex))) {
+    screen.style.setProperty(name, value);
+  }
+
+  return true;
 }
 
 export function createAllCardsModal(params: {

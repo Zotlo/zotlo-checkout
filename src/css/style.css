@@ -70,6 +70,8 @@
   --zc-offer-acceptButton-fontSize: 14px;
   --zc-offer-declineButton-color: #737380;
   --zc-offer-declineButton-fontSize: 10px;
+  --zc-offer-progress-color: #765EF5;
+  --zc-offer-progress-lightColor: #765EF51F;
 
   --zc-priceCard-backgroundColor: #F6F7F9;
   --zc-priceCard-borderColor: #E7EAEE;
@@ -672,6 +674,105 @@
   text-align: center;
   background-color: var(--zc-form-backgroundColor);
   word-break: break-word;
+}
+
+.zotlo-checkout__offer__steps {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: inherit;
+}
+
+.zotlo-checkout__offer__step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+/* Each step draws the halves of the lines reaching its circle, so the track
+   meets the circles whatever the label widths are. The halves stop under the
+   circle stroke, as the completed circle fill is translucent */
+.zotlo-checkout__offer__step__indicator {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+}
+
+.zotlo-checkout__offer__step__indicator::before,
+.zotlo-checkout__offer__step__indicator::after {
+  content: '';
+  position: absolute;
+  top: 9.25px;
+  height: 1.5px;
+}
+
+.zotlo-checkout__offer__step__indicator::before {
+  left: 0;
+  right: calc(50% + 9px);
+}
+
+.zotlo-checkout__offer__step__indicator::after {
+  left: calc(50% + 9px);
+  right: 0;
+}
+
+.zotlo-checkout__offer__step__indicator svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  flex-shrink: 0;
+}
+
+.zotlo-checkout__offer__step--completed .zotlo-checkout__offer__step__indicator::after,
+.zotlo-checkout__offer__step--current .zotlo-checkout__offer__step__indicator::before {
+  background-color: var(--zc-offer-progress-color);
+}
+
+.zotlo-checkout__offer__step--current .zotlo-checkout__offer__step__indicator::after,
+.zotlo-checkout__offer__step--upcoming .zotlo-checkout__offer__step__indicator::before {
+  background-color: #E7EAEE;
+}
+
+.zotlo-checkout__offer__step__label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.zotlo-checkout__offer__step--completed,
+.zotlo-checkout__offer__step--current {
+  color: var(--zc-offer-progress-color);
+}
+
+.zotlo-checkout__offer__step--current .zotlo-checkout__offer__step__label {
+  font-weight: 600;
+}
+
+.zotlo-checkout__offer__step--upcoming {
+  color: #E7EAEE;
+}
+
+.zotlo-checkout__offer__step--upcoming .zotlo-checkout__offer__step__label {
+  color: #78728C;
+}
+
+.zotlo-checkout__offer__step-connector {
+  flex: 1;
+  height: 1.5px;
+  margin-top: 9.25px;
+  background-color: #E7EAEE;
+}
+
+.zotlo-checkout__offer__step-connector--completed {
+  background-color: var(--zc-offer-progress-color);
 }
 
 .zotlo-checkout__offer__info {
