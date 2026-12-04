@@ -20,7 +20,7 @@ import footerHTML from '../html/footer.html?raw'
 import discountInputElement from '../html/discount-input.html?raw'
 import appliedDiscountSection from '../html/discount-applied.html?raw'
 import Countries from '../countries.json'
-import { generateAttributes, getMaskByCode, getCDNUrl, useI18n, getSubmitButtonContent, prepareFooterInfo, getLegalTextParams, ZOTLO_GLOBAL, getIsDiscountCodeApplied, isDLocalIdentityAvailable, isDLocalIdentityRequired, getDLocalIdentityCountry, calculatePaymentStartDate } from "../utils";
+import { generateAttributes, getMaskByCode, getCDNUrl, useI18n, getSubmitButtonContent, prepareFooterInfo, getLegalTextParams, ZOTLO_GLOBAL, getIsDiscountCodeApplied, isDLocalIdentityAvailable, isDLocalIdentityRequired, getDLocalIdentityCountry, calculatePaymentStartDate, MAX_POST_PAYMENT_OFFERS } from "../utils";
 import { getDLocalIdentityRule } from '../utils/dLocalIdentity';
 import type { PaymentPeriodType, PaymentDateInfo } from '../utils/paymentStartCalculation';
 import { getPlanInfoText, getQuantityInfo, getPackageTypeConditions, getPackageTemplateParams } from '../utils/getPackageInfo';
@@ -857,11 +857,22 @@ export function createPostPaymentOffersPage(params: {
     ZOTLO_ADDRESS_TEXT: '',
   });
 
+  const settingsCount = offers.offersSettings?.length || 0;
+  const detailOffersCount = paymentDetail?.offers?.length || 0;
+  /**
+   * Offers the user goes through: each needs both its settings and its detail.
+   * The console preview mocks the detail, so it counts the settings alone.
+   */
+  const offerCount = Math.min(
+    isPanelEditMode ? settingsCount : Math.min(settingsCount, detailOffersCount),
+    MAX_POST_PAYMENT_OFFERS
+  ) || 1;
+
   /** Shown only on this page, so the special offers step is always the current one */
   const progressSteps = template(postPaymentOffersProgressElement, {
     PAYMENT_TEXT: $t('postPaymentOffers.progressSteps.payment'),
     SPECIAL_OFFER_TEXT: $t('postPaymentOffers.progressSteps.specialOffer', {
-      count: offers.offersSettings?.length || 1
+      count: offerCount
     }),
     COMPLETE_TEXT: $t('postPaymentOffers.progressSteps.complete'),
   });

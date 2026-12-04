@@ -50,10 +50,12 @@ export async function sendOfferDecision(payload: {
 
 /**
  * Renders the post payment offers page and takes over the rest of the success
- * flow: it closes the payment session once the user decides, then hands control
+ * flow. The offers are presented one after another: every decision is sent,
+ * then the payment detail is fetched again and the next undecided offer is
+ * presented. Once none is left the payment session is closed and control goes
  * back through onComplete so the success page can be shown.
  *
- * Returns false when there is nothing to offer or the page could not be
+ * Returns false when there is nothing to offer or the first page could not be
  * mounted, in which case the caller keeps the original flow.
  */
 export function handlePostPaymentOffers(payload: {
@@ -62,30 +64,55 @@ export function handlePostPaymentOffers(payload: {
   paymentDetail: PaymentDetail;
   onComplete: (paymentDetail: PaymentDetail) => Promise<void>;
 }) {
-  const { config, params, paymentDetail, onComplete } = payload;
-  const activeOffer = getActivePostPaymentOffer({ config, paymentDetail });
+  const { config, params, onComplete } = payload;
+  /** Refetched after every decision, so prices, used flags and offer transactions stay current */
+  let currentDetail = payload.paymentDetail;
+  /** Decided offers are never presented again, even before the detail marks them used */
+  const decidedOfferIds = new Set<number>();
+
+  function getNextOffer() {
+    return getActivePostPaymentOffer({ config, paymentDetail: currentDetail, excludeOfferIds: decidedOfferIds });
+  }
+
+  const activeOffer = getNextOffer();
 
   if (!activeOffer) return false;
 
-  /** The success page renders the accepted offers off the refetched detail */
-  const acceptedOfferIds: number[] = [];
-
   /** Closes the payment session and hands the rest of the success flow back to the caller */
   async function finishOffers() {
-    // Offer transactions are only served by a fresh payment detail, and a single
-    // fetch covers every accepted offer. getPaymentDetail reports its own
-    // backend errors, so a reject here is only worth recording.
-    const detail = acceptedOfferIds.length
-      ? await getPaymentDetail(params).catch((e) => {
-        Logger.captureException(e);
-        return null;
-      })
-      : null;
-
     endPaymentSession({ config, params });
     setFormLoading(false);
 
-    await onComplete(detail || paymentDetail);
+    await onComplete(currentDetail);
+  }
+
+  /**
+   * Reads the state the last decision left behind. Bound to the payment's
+   * session, and silent: the payment itself already succeeded, so a failed
+   * lookup is recorded instead of being reported through onFail.
+   */
+  async function refreshPaymentDetail() {
+    const detail = await getPaymentDetail(params, { renewSession: false, silent: true })
+      .catch((e) => {
+        Logger.captureException(e);
+        return null;
+      });
+
+    if (detail) currentDetail = detail;
+
+    return !!detail;
+  }
+
+  /** Presents the next undecided offer, or ends the flow once none is left */
+  async function continueOffers() {
+    const nextOffer = getNextOffer();
+
+    if (nextOffer && presentOffer(nextOffer.index)) {
+      setFormLoading(false);
+      return;
+    }
+
+    return finishOffers();
   }
 
   /**
@@ -94,10 +121,10 @@ export function handlePostPaymentOffers(payload: {
    * with the next index.
    */
   function presentOffer(offerIndex: number) {
-    const offer = paymentDetail?.offers?.[offerIndex];
+    const offer = currentDetail?.offers?.[offerIndex];
 
     if (!offer) return false;
-    if (!createPostPaymentOffersPage({ config, paymentDetail, offerIndex })) return false;
+    if (!createPostPaymentOffersPage({ config, paymentDetail: currentDetail, offerIndex })) return false;
 
     const form = ZOTLO_GLOBAL.formElement;
     const acceptButton = form?.querySelector('[data-offer-accept]') as HTMLButtonElement;
@@ -121,32 +148,33 @@ export function handlePostPaymentOffers(payload: {
       setFormLoading(true);
     }
 
-    // Both decisions end the flow for now. Presenting the offers one after
-    // another means calling presentOffer(offerIndex + 1) here instead, and
-    // falling back to finishOffers() once no offer is left.
-    async function handleAccept() {
+    async function decide(decision: boolean) {
       if (isDeciding) return;
       isDeciding = true;
       lockOfferActions();
 
-      const isSuccessful = await sendOfferDecision({ offer: offer!, decision: true, params });
+      const isSuccessful = await sendOfferDecision({ offer: offer!, decision, params });
+
+      decidedOfferIds.add(Number(offer!.offerId));
 
       // The base payment already went through, so a failed offer must never
-      // strand the user on this screen.
-      if (isSuccessful) acceptedOfferIds.push(offer!.offerId);
+      // strand the user on this screen. The following offers are charged with
+      // the same token in the same session, so they would most likely fail too.
+      if (!isSuccessful) {
+        // An accepted offer may have been charged before the request failed
+        await refreshPaymentDetail();
+        return finishOffers();
+      }
 
-      return finishOffers();
+      // Without a fresh detail the next offer could be one the backend already
+      // closed, so the flow ends with the last known state instead
+      if (!(await refreshPaymentDetail())) return finishOffers();
+
+      return continueOffers();
     }
 
-    async function handleDecline() {
-      if (isDeciding) return;
-      isDeciding = true;
-      lockOfferActions();
-
-      await sendOfferDecision({ offer: offer!, decision: false, params });
-
-      return finishOffers();
-    }
+    const handleAccept = () => decide(true);
+    const handleDecline = () => decide(false);
 
     acceptButton.addEventListener('click', handleAccept);
     declineButton.addEventListener('click', handleDecline);

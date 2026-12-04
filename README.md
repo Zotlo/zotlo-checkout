@@ -245,10 +245,12 @@ onFail?: (error: FailEventData) => void;
 ### onOfferFail
 Triggers when a post payment offer request fails. `error.data` holds the offer the decision was sent for.
 
+Up to 3 offers are presented one after another, and every accept or decline is sent as its own request. A failed request ends the offer flow and the success flow continues, so the event fires at most once per payment.
+
 ```typescript
 onOfferFail?: (error: FailEventData) => void;
 ```
-**Note:** You can see `error` details on type [`FailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L182) and the offer on type [`OffersObject`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L770)
+**Note:** You can see `error` details on type [`FailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L182) and the offer on type [`OffersObject`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L772)
 
 ```typescript
 {

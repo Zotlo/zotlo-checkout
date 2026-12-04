@@ -281,11 +281,21 @@ export function endPaymentSession(payload: {
  * purchase events nor onSuccess, so the offer flow can refresh the detail
  * without duplicating them.
  */
-export async function getPaymentDetail(params: IZotloCheckoutParams | IZotloCardParams) {
-  const { result, meta } = await CheckoutAPI.get("/payment/detail");
+export async function getPaymentDetail(
+  params: IZotloCheckoutParams | IZotloCardParams,
+  options: {
+    /** false for lookups bound to the session the payment was made in (post payment offers) */
+    renewSession?: boolean;
+    /** Skips onFail: after a successful payment a failed lookup is not a failed payment */
+    silent?: boolean;
+  } = {}
+) {
+  const { renewSession, silent } = options;
+  const { result, meta } = await CheckoutAPI.get("/payment/detail", { renewSession });
 
   if (meta?.errorCode) {
-    params.events?.onFail?.({ message: meta?.message, data: meta });
+    if (silent) Logger.captureException(toCapturableError({ result, meta }));
+    else params.events?.onFail?.({ message: meta?.message, data: meta });
     return null;
   }
 
