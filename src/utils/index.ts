@@ -24,6 +24,7 @@ export const ZOTLO_GLOBAL = {
   data: {
     subscriberId: '',
     discountCode: '',
+    dLocalIdentity: '',
   },
   checkout: {
     containerId: '',
