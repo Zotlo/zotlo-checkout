@@ -308,10 +308,12 @@ export function validateForm(params: {
       continue;
     }
 
+    // Billing fields are skipped when the business purchase toggle is unchecked,
+    // for saved card payments as well
     const skipField = skipBillingFields && /^billing/.test(name);
-    const shouldSkipValidation = isSavedCardPayment 
+    const shouldSkipValidation = skipField || (isSavedCardPayment
       ? creditCardFields.includes(name) && providerKey === PaymentProvider.CREDIT_CARD
-      : skipField || (!sharedFields.includes(name) && providerKey !== PaymentProvider.CREDIT_CARD);
+      : !sharedFields.includes(name) && providerKey !== PaymentProvider.CREDIT_CARD);
 
     const result = validation.validate(shouldSkipValidation);
     if (!result.isValid) {
