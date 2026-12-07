@@ -155,19 +155,18 @@ export function handlePostPaymentOffers(payload: {
 
       const isSuccessful = await sendOfferDecision({ offer: offer!, decision, params });
 
+      // A failed offer is not answered on the backend and could be tried again,
+      // but it is not presented twice: the flow moves on to the next offer
       decidedOfferIds.add(Number(offer!.offerId));
 
-      // The base payment already went through, so a failed offer must never
-      // strand the user on this screen. The following offers are charged with
-      // the same token in the same session, so they would most likely fail too.
-      if (!isSuccessful) {
-        // An accepted offer may have been charged before the request failed
-        await refreshPaymentDetail();
-        return finishOffers();
-      }
+      // The last answer of a one link session deletes it on the backend, so a
+      // detail request would be rejected. A decline adds no transaction, so the
+      // detail in hand is what the success page needs.
+      if (isSuccessful && !decision && !getNextOffer()) return finishOffers();
 
-      // Without a fresh detail the next offer could be one the backend already
-      // closed, so the flow ends with the last known state instead
+      // The fresh detail carries the transaction of an accepted offer, and after a
+      // failed request it tells whether the offer got charged or answered anyway.
+      // Without it (session expired or deleted) the flow ends with the last known state.
       if (!(await refreshPaymentDetail())) return finishOffers();
 
       return continueOffers();

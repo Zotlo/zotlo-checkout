@@ -515,7 +515,7 @@ export function prepareAdditionalPurchaseDetails(params: {
   const productName = paymentDetail?.application?.name || '-';
   // Get card_brand_id from main transaction
   const { card_brand_id = '' } = paymentDetail?.transaction?.[0] || {};
-  // A declined offer is used as well, only an accepted one carries a transaction
+  // Only a purchased offer is used and carries a transaction, a declined one is only answered
   const purchases = (paymentDetail?.offers || [])
     .filter((offer) => !!offer?.used && !!offer?.transaction?.[0]?.price);
 

@@ -770,7 +770,13 @@ export type TransactionDetail = {
 }
 
 export type OffersObject = {
+  /** The offer was purchased, only then `transaction` is served */
   used: boolean;
+  /**
+   * The user purchased or declined the offer; always true when `used` is.
+   * An offer whose payment failed is not answered and can be tried again.
+   */
+  answered?: boolean;
   offerId: number;
   selectedCountry: string;
   period: number;

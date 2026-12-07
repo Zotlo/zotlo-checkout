@@ -245,7 +245,7 @@ onFail?: (error: FailEventData) => void;
 ### onOfferFail
 Triggers when a post payment offer request fails. `error.data` holds the offer the decision was sent for.
 
-Up to 3 offers are presented one after another, and every accept or decline is sent as its own request. A failed request ends the offer flow and the success flow continues, so the event fires at most once per payment.
+Up to 3 offers are presented one after another, and every accept or decline is sent as its own request. A failed request does not end the offer flow: the event fires for that offer and the next offer is presented, so it can fire once for each offer.
 
 ```typescript
 onOfferFail?: (error: FailEventData) => void;

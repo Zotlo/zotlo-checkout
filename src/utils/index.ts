@@ -186,9 +186,10 @@ export function getActivePostPaymentOffer(params: {
 
   // The backend serves at most this many offers, anything beyond is never presented
   const offers = (paymentDetail?.offers || []).slice(0, MAX_POST_PAYMENT_OFFERS);
-  // Already used offers must not be re-presented when the success URL is reopened
+  // Already purchased or declined offers must not be re-presented when the success URL is reopened
   const index = offers.findIndex((offer, offerIndex) => {
     return !offer?.used
+      && !offer?.answered
       && Number.isFinite(Number(offer?.offerId))
       && !excludeOfferIds?.has(Number(offer.offerId))
       // An offer without settings could not be rendered, so it must not keep the session alive either
