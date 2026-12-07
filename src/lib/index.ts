@@ -309,7 +309,7 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
         } else {
           tabSubscriberIdContent?.setAttribute('data-tab-active', 'false');
         }
-        syncInputsOnTabs(tabName, ['subscriberId', 'discountCode']);
+        syncInputsOnTabs(tabName, ['subscriberId', 'discountCode', FORM_ITEMS.DLOCAL_IDENTITY.input.name]);
         initFormInputs();
       } catch (err) {
         Logger.captureException(err);
@@ -665,6 +665,11 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
                 FORM_ITEMS.SUBSCRIBER_ID_PHONE.input.name
               ].includes(item.name)) {
                 ZOTLO_GLOBAL.data.subscriberId = item.value;
+              }
+
+              // Keep identity number in state so it survives tab switches
+              if (item.name === FORM_ITEMS.DLOCAL_IDENTITY.input.name) {
+                ZOTLO_GLOBAL.data.dLocalIdentity = item.value;
               }
             }
           });
