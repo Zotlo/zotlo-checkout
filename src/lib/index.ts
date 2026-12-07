@@ -408,7 +408,8 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
         } else if (config.render === 'post-payment-offers') {
           createPostPaymentOffersPage({
             config,
-            paymentDetail: config.paymentDetail as PaymentDetail
+            paymentDetail: config.paymentDetail as PaymentDetail,
+            offerIndex: config.previewOfferIndex ?? 0
           })
         }
       }

@@ -7,6 +7,7 @@ import selectElement from '../html/select.html?raw'
 import selectItemElement from '../html/select-item.html?raw'
 import paymentSuccessElement from '../html/payment-success.html?raw'
 import postPaymentOffersElement from '../html/post-payment-offers.html?raw'
+import postPaymentOffersProgressElement from '../html/post-payment-offers-progress.html?raw'
 import paymentDetailsElement from '../html/payment-details.html?raw'
 import additionalPurchaseDetailsElement from '../html/additional-purchase-details.html?raw'
 import paymentHeaderElement from '../html/payment-header.html?raw'
@@ -19,7 +20,7 @@ import footerHTML from '../html/footer.html?raw'
 import discountInputElement from '../html/discount-input.html?raw'
 import appliedDiscountSection from '../html/discount-applied.html?raw'
 import Countries from '../countries.json'
-import { generateAttributes, getMaskByCode, setPhoneRuleCountry, getCDNUrl, useI18n, getSubmitButtonContent, prepareFooterInfo, getLegalTextParams, ZOTLO_GLOBAL, getIsDiscountCodeApplied, isDLocalIdentityAvailable, isDLocalIdentityRequired, getDLocalIdentityCountry, calculatePaymentStartDate } from "../utils";
+import { generateAttributes, getMaskByCode, setPhoneRuleCountry, getCDNUrl, useI18n, getSubmitButtonContent, prepareFooterInfo, getLegalTextParams, ZOTLO_GLOBAL, getIsDiscountCodeApplied, isDLocalIdentityAvailable, isDLocalIdentityRequired, getDLocalIdentityCountry, calculatePaymentStartDate, MAX_POST_PAYMENT_OFFERS } from "../utils";
 import { getDLocalIdentityRule } from '../utils/dLocalIdentity';
 import type { PaymentPeriodType, PaymentDateInfo } from '../utils/paymentStartCalculation';
 import { getPlanInfoText, getQuantityInfo, getPackageTypeConditions, getPackageTemplateParams } from '../utils/getPackageInfo';
@@ -27,6 +28,7 @@ import { template } from "../utils/template";
 import { DesignTheme, type FormConfig, type FormSuccess, type PaymentDetail, PaymentProvider, SuccessTheme, SavedCardsGroupName, type SavedCreditCardData, type FormPaymentData, type FooterInfo, PackageCondition, PackageType } from './types'
 import { FORM_ITEMS } from './fields'
 import { getCardInfoFromCardNumber } from '../utils/getCardMask';
+import { getOfferStyleVariables } from '../utils/createStyle';
 
 export function createSelect(payload: {
   name: string;
@@ -517,7 +519,7 @@ export function prepareAdditionalPurchaseDetails(params: {
   const productName = paymentDetail?.application?.name || '-';
   // Get card_brand_id from main transaction
   const { card_brand_id = '' } = paymentDetail?.transaction?.[0] || {};
-  // A declined offer is used as well, only an accepted one carries a transaction
+  // Only a purchased offer is used and carries a transaction, a declined one is only answered
   const purchases = (paymentDetail?.offers || [])
     .filter((offer) => !!offer?.used && !!offer?.transaction?.[0]?.price);
 
@@ -859,7 +861,28 @@ export function createPostPaymentOffersPage(params: {
     ZOTLO_ADDRESS_TEXT: '',
   });
 
+  const settingsCount = offers.offersSettings?.length || 0;
+  const detailOffersCount = paymentDetail?.offers?.length || 0;
+  /**
+   * Offers the user goes through: each needs both its settings and its detail.
+   * The console preview mocks the detail, so it counts the settings alone.
+   */
+  const offerCount = Math.min(
+    isPanelEditMode ? settingsCount : Math.min(settingsCount, detailOffersCount),
+    MAX_POST_PAYMENT_OFFERS
+  ) || 1;
+
+  /** Shown only on this page, so the special offers step is always the current one */
+  const progressSteps = template(postPaymentOffersProgressElement, {
+    PAYMENT_TEXT: $t('postPaymentOffers.progressSteps.payment'),
+    SPECIAL_OFFER_TEXT: $t('postPaymentOffers.progressSteps.specialOffer', {
+      count: offerCount
+    }),
+    COMPLETE_TEXT: $t('postPaymentOffers.progressSteps.complete'),
+  });
+
   const htmlText = template(postPaymentOffersElement, {
+    PROGRESS_STEPS: progressSteps,
     INFO_TEXT: $t('postPaymentOffers.successfullMessageInfo'),
     SHOW_TITLE: !!offerSettings.title?.show && !!title?.trim(),
     TITLE: title,
@@ -875,7 +898,17 @@ export function createPostPaymentOffersPage(params: {
     FOOTER: offerFooter,
   });
 
-  return !!mountCheckoutScreen(htmlText, 'offers');
+  const screen = mountCheckoutScreen(htmlText, 'offers');
+
+  if (!screen) return false;
+
+  // The checkout root style is built before the payment, when the displayed offer
+  // is not known yet, so the offer's own variables are scoped to its element
+  for (const [name, value] of Object.entries(getOfferStyleVariables(config, offerIndex))) {
+    screen.style.setProperty(name, value);
+  }
+
+  return true;
 }
 
 export function createAllCardsModal(params: {

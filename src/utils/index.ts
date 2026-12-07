@@ -183,6 +183,9 @@ export function isDLocalIdentityVisible(params: { config: FormConfig; activeTab?
   return activeTab ? activeTab === PaymentProvider.PIX : isPixAvailable(config);
 }
 
+/** Most post payment offers presented after a payment, presented one after another */
+export const MAX_POST_PAYMENT_OFFERS = 3;
+
 /**
  * The offer the post payment offers page renders and the user can accept, with
  * its position within the payment detail. Single source of truth so the rendered
@@ -191,18 +194,23 @@ export function isDLocalIdentityVisible(params: { config: FormConfig; activeTab?
 export function getActivePostPaymentOffer(params: {
   config: FormConfig;
   paymentDetail?: PaymentDetail | null;
+  /** Offers already decided in this flow, skipped even if the detail does not mark them used yet */
+  excludeOfferIds?: Set<number>;
 }) {
-  const { config, paymentDetail } = params;
+  const { config, paymentDetail, excludeOfferIds } = params;
 
   // handleUrlQuery is shared with the card update flow, which never fetches a payment detail
   if (config?.cardUpdate) return null;
   if (!config?.postPaymentOffers?.show) return null;
 
-  const offers = paymentDetail?.offers || [];
-  // Already used offers must not be re-presented when the success URL is reopened
+  // The backend serves at most this many offers, anything beyond is never presented
+  const offers = (paymentDetail?.offers || []).slice(0, MAX_POST_PAYMENT_OFFERS);
+  // Already purchased or declined offers must not be re-presented when the success URL is reopened
   const index = offers.findIndex((offer, offerIndex) => {
     return !offer?.used
+      && !offer?.answered
       && Number.isFinite(Number(offer?.offerId))
+      && !excludeOfferIds?.has(Number(offer.offerId))
       // An offer without settings could not be rendered, so it must not keep the session alive either
       && !!config.postPaymentOffers?.offersSettings?.[offerIndex];
   });
