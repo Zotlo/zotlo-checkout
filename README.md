@@ -169,7 +169,7 @@ Triggers after form loaded.
 onLoad?: (params: IFormLoad) => void;
 ```
 
-**Note:** You can see `params` details on type [`IFormLoad`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L851)
+**Note:** You can see `params` details on type [`IFormLoad`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L870)
 
 ```typescript
 {
@@ -208,7 +208,7 @@ Triggers after a successful payment.
 onSuccess?: (result: PaymentDetail) => void;
 ```
 
-**Note:** You can see `result` details on type [`PaymentDetail`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L790)
+**Note:** You can see `result` details on type [`PaymentDetail`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L809)
 
 ```typescript
 {
@@ -243,21 +243,21 @@ onFail?: (error: FailEventData) => void;
 ```
 
 ### onOfferFail
-Triggers when a post payment offer request fails. `error.data` holds the offer the decision was sent for.
+Triggers when a post payment offer request fails. `error.data` holds the offer the decision was sent for, `error.offerIndex` its index among the offers (starting from 0, like an array index) and `error.offerCount` the number of offers.
 
-Up to 3 offers are presented one after another, and every accept or decline is sent as its own request. A failed request does not end the offer flow: the event fires for that offer and the next offer is presented, so it can fire once for each offer.
+Up to 3 offers are presented one after another, and every accept or decline is sent as its own request. A failed request does not end the offer flow: the event fires for that offer and the next offer is presented, so it can fire once for each offer. `offerIndex` is the index within all offers of the payment: an offer keeps it even when the offers before it were already answered and are not presented again.
 
 ```typescript
-onOfferFail?: (error: FailEventData) => void;
+onOfferFail?: (error: OfferFailEventData) => void;
 ```
-**Note:** You can see `error` details on type [`FailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L182) and the offer on type [`OffersObject`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L772)
+**Note:** You can see `error` details on type [`OfferFailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L187) and the offer on type [`OffersObject`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L783)
 
 ```typescript
 {
   ...
   events: {
     onOfferFail(error) {
-      alert(error.message)
+      alert(`Offer ${error.offerIndex + 1} of ${error.offerCount} failed: ${error.message}`)
       console.log('Post payment offer failed to process:', error.data.offerId)
     }
   }
@@ -271,7 +271,7 @@ Triggers when form has an invalid field.
 onInvalidForm?: (error: IFormInvalid) => void;
 ```
 
-**Note:** You can see `error` details on type [`IFormInvalid`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L862)
+**Note:** You can see `error` details on type [`IFormInvalid`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L881)
 
 
 ```typescript
@@ -455,4 +455,4 @@ These parameters specify the parameters and descriptions used in the Zotlo Card.
 | `events.onInvalidForm`    | no       | Triggers when form has an invalid field.                                                                                     |
 | `events.onError`          | no       | Triggers when pre-init errors occurs.                                                                                        |
 
-**Note:** For more details, please visit [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L867) file.
+**Note:** For more details, please visit [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L886) file.

@@ -627,9 +627,15 @@ export function preparePaymentDetailsSection(params: {
   const additionalPurchaseDetails = prepareAdditionalPurchaseDetails({ config, paymentDetail });
   const paymentDetailsFooter = preparePaymentDetailsFooter({ config, paymentDetail, hasAdditionalPurchases: !!additionalPurchaseDetails });
 
+  // The purchased package decides the title, the config only covers a detail without it
+  const purchasedPackageType = paymentDetail?.payment?.package?.packageType || config.paymentData?.package?.packageType;
+  const isSubscription = !config.cardUpdate && purchasedPackageType === PackageType.SUBSCRIPTION;
+
   return template(paymentDetailsElement, {
     FORM_TYPE: config.cardUpdate ? 'CARD' : 'CHECKOUT',
-    TITLE: $t('paymentSuccess.paymentDetails.title'),
+    TITLE: isSubscription
+      ? $t('paymentSuccess.paymentDetails.subscriptionTitle')
+      : $t('paymentSuccess.paymentDetails.title'),
     PRODUCT_TITLE: $t('common.product'),
     PRODUCT_TEXT: productName,
     DATE_TITLE: isOneTimePayment ? $t('common.paidOn') : $t('common.expiresOn'),

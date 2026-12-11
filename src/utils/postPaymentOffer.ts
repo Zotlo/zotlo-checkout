@@ -17,10 +17,16 @@ import { Logger, toCapturableError } from "../lib/logger";
  */
 export async function sendOfferDecision(payload: {
   offer: OffersObject;
+  /** Position of the offer within the payment detail offers, starting from 0 */
+  offerIndex: number;
+  /** Length of the payment detail offers */
+  offerCount: number;
   decision: boolean;
   params: IZotloCheckoutParams | IZotloCardParams;
 }) {
   const { offer, decision, params } = payload;
+  /** Lets the merchant tell which of the offers failed */
+  const offerPosition = { offerIndex: payload.offerIndex, offerCount: payload.offerCount };
 
   try {
     // The offer belongs to the session the payment was made in; a renewed session
@@ -31,7 +37,7 @@ export async function sendOfferDecision(payload: {
     }, { renewSession: false });
 
     if (response?.meta?.errorCode) {
-      params.events?.onOfferFail?.({ message: response.meta?.message, data: offer });
+      params.events?.onOfferFail?.({ message: response.meta?.message, data: offer, ...offerPosition });
       Logger.captureException(toCapturableError(response));
       return false;
     }
@@ -41,7 +47,8 @@ export async function sendOfferDecision(payload: {
     // Network / timeout, same message fallback shape as the payment requests
     params.events?.onOfferFail?.({
       message: e?.meta?.message || 'Post payment offer request failed',
-      data: offer
+      data: offer,
+      ...offerPosition
     });
     Logger.captureException(e);
     return false;
@@ -153,7 +160,14 @@ export function handlePostPaymentOffers(payload: {
       isDeciding = true;
       lockOfferActions();
 
-      const isSuccessful = await sendOfferDecision({ offer: offer!, decision, params });
+      const isSuccessful = await sendOfferDecision({
+        offer: offer!,
+        // Position within the full list, so it does not shift once answered offers are skipped
+        offerIndex,
+        offerCount: currentDetail?.offers?.length || 0,
+        decision,
+        params
+      });
 
       // A failed offer is not answered on the backend and could be tried again,
       // but it is not presented twice: the flow moves on to the next offer
