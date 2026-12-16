@@ -10,6 +10,7 @@ import { FORM_ITEMS } from '../lib/fields';
 import { COOKIE, getCookie } from './cookie';
 import { CheckoutAPI } from './api';
 import { hasDLocalIdentityRule } from './dLocalIdentity';
+import { isMaskComplete } from './inputMask';
 
 export { getCDNUrl } from './getCDNUrl';
 export { useI18n } from './i18n';
@@ -68,13 +69,10 @@ export function shouldSkipBillingFields(config: FormConfig) {
 }
 
 export function getCountryCodeByNumber(phoneNumber: string | number, matchLength = true): string {
-  const clearPattern = /[\s-()+]/g
-  const cleanPhoneNumber = `${phoneNumber}`.replace(clearPattern, '');
+  const cleanPhoneNumber = `${phoneNumber}`.replace(/\D/g, '');
   const country = Countries.find((item) => {
     const code = item.code.replace(/\D/g, '');
-    const mask = (Array.isArray(item.mask) ? item.mask[0] : item.mask).replace(clearPattern, '');
-    const fullMask = `${code}${mask}`;
-    const isMatchingLength = matchLength ? fullMask.length === cleanPhoneNumber.length : true;
+    const isMatchingLength = matchLength ? isMaskComplete(getPhoneMasks(item), cleanPhoneNumber) : true;
     const codeByItem = cleanPhoneNumber.substring(0, code.length);
     return isMatchingLength && code === codeByItem;
   });
@@ -82,25 +80,44 @@ export function getCountryCodeByNumber(phoneNumber: string | number, matchLength
   return country?.iso ?? '';
 }
 
-export function getCountryByCode(code: string): (Country & { maskLength: number }) | undefined {
-  const item = Countries.find((country: any) => country.iso === code);
-  if (!item) return;
-  const mask = (item.code + (Array.isArray(item.mask) ? item.mask[0] : item.mask)).replace(/[\s-()+]/g, '');
-
-  return {
-    ...item,
-    maskLength: mask.length
-  };
+export function getCountryByCode(code: string): Country | undefined {
+  return Countries.find((country) => country.iso === code);
 }
 
-export function getMaskByCode(country: any) {
-  let mask = country.code + ' ';
-  if (Array.isArray(country.mask)) {
-    mask += country.mask[0];
-  } else {
-    mask += country.mask;
-  }
-  return mask;
+// Phone masks of a country are kept in a single data-mask attribute; no country mask contains a comma.
+const PHONE_MASK_SEPARATOR = ',';
+
+/** All phone masks of the country, prefixed with its dial code (e.g. "+62 ##-###-##"). */
+export function getPhoneMasks(country: Pick<Country, 'code' | 'mask'>): string[] {
+  const masks = Array.isArray(country.mask) ? country.mask : [country.mask];
+  return masks.map((mask) => `${country.code} ${mask}`);
+}
+
+/** data-mask attribute value of a phone input */
+export function getMaskByCode(country: Pick<Country, 'code' | 'mask'>) {
+  return getPhoneMasks(country).join(PHONE_MASK_SEPARATOR);
+}
+
+export function parsePhoneMaskAttribute(value: string): string[] {
+  return value.split(PHONE_MASK_SEPARATOR).filter(Boolean);
+}
+
+/**
+ * True when the number fills one of the country's phone masks (dial code included).
+ * Without a country, it is detected from the dial code of the number.
+ */
+export function isPhoneNumberComplete(phoneNumber: string, countryIso?: string): boolean {
+  const country = getCountryByCode(countryIso || getCountryCodeByNumber(phoneNumber, false));
+  if (!country) return false;
+  return isMaskComplete(getPhoneMasks(country), phoneNumber.replace(/\D/g, ''));
+}
+
+/** Binds the phone rule of a rule string to the country: "required|phone" -> "required|phone:ID" */
+export function setPhoneRuleCountry(ruleString: string, countryIso: string) {
+  return ruleString
+    .split('|')
+    .map((rule) => rule.split(':')[0].trim() === 'phone' ? `phone:${countryIso}` : rule)
+    .join('|');
 }
 
 export function generateAttributes(attrs: Record<string, string | number | boolean>) {
@@ -114,6 +131,7 @@ export function preparePaymentMethods(config: FormConfig) {
     const isAvailable = isPanelEditMode ? true : !!config?.paymentData?.providers?.[item?.providerKey];
     const isPixAvailable = isPanelEditMode ? !!config.general?.showPix : !!config?.paymentData?.providers?.[PaymentProvider.PIX];
     const isAlipayAvailable = isPanelEditMode ? !!config.general?.showAliPay : !!config?.paymentData?.providers?.[PaymentProvider.ALIPAY];
+    const isXenditAvailable = isPanelEditMode ? !!config.general?.showXendit : !!config?.paymentData?.providers?.[PaymentProvider.XENDIT];
     const isApplePayCanMakePayments = isPanelEditMode ? true : config?.providerConfigs?.applePay?.canMakePayments;
     const isGooglePayReadyToPay = isPanelEditMode ? true : config?.providerConfigs?.googlePay?.isReadyToPay;
     if (item.providerKey === PaymentProvider.APPLE_PAY) return isApplePayCanMakePayments && isAvailable;
@@ -121,6 +139,7 @@ export function preparePaymentMethods(config: FormConfig) {
     if (item.providerKey === PaymentProvider.PAYPAL) return config.general.showPaypal;
     if (item.providerKey === PaymentProvider.PIX) return isPixAvailable;
     if (item.providerKey === PaymentProvider.ALIPAY) return isAlipayAvailable;
+    if (item.providerKey === PaymentProvider.XENDIT) return isXenditAvailable;
     return isAvailable;
   }) || [];
 }
@@ -199,23 +218,33 @@ export function generateTabButtons(config: FormConfig, paymentMethods: FormSetti
       [PaymentProvider.GOOGLE_PAY]: { dark: '.svg', light: '.svg' },
       [PaymentProvider.APPLE_PAY]: { dark: '.svg', light: '.svg' },
       [PaymentProvider.PIX]: { dark: '_white.svg', light: '.svg' },
-      [PaymentProvider.ALIPAY]: { dark: '_white.svg', light: '_black.svg' }
+      [PaymentProvider.ALIPAY]: { dark: '_white.svg', light: '_black.svg' },
+      [PaymentProvider.XENDIT]: { dark: '_tab_white.png', light: '_tab_black.png' },
+    }
+    const labelKeys: Partial<Record<PaymentProvider, string>> = {
+      [PaymentProvider.CREDIT_CARD]: 'common.card',
+      [PaymentProvider.XENDIT]: 'common.eWallet',
     }
 
     const tabButtons = paymentMethods.reduce((acc, item, index) => {
       const postfix = theme[item.providerKey]?.[config.design.darkMode ? 'dark' : 'light'];
       const imgSrc = getCDNUrl(`editor/payment-providers/${item.providerKey}${postfix}`);
+      const labelKey = labelKeys[item.providerKey];
+      const label = labelKey ? $t(labelKey) : '';
+      // Escape quotes so a translated label can't break out of the attribute value
+      const labelAttr = label.replace(/"/g, '&quot;');
 
       return acc + createButton({
         content: `<img src="${imgSrc}" alt="${item.providerKey}">${
-          item.providerKey === PaymentProvider.CREDIT_CARD ? $t('common.card') : ''
+          label ? `<span class="zotlo-checkout__tab__label">${label}</span>` : ''
         }`,
         className: 'zotlo-checkout__tab__button',
         attrs: {
           type: 'button',
           'data-active': index === 0 ? 'true' : 'false',
           'data-tab': item.providerKey,
-          'aria-label': item.providerKey
+          'aria-label': labelAttr || item.providerKey,
+          ...(labelAttr && { title: labelAttr })
         }
       });
     }, '');
@@ -289,6 +318,10 @@ export function setFormLoading(loading: boolean = true) {
     formElement.style.pointerEvents = '';
     formElement.style.userSelect = '';
   }
+}
+
+export function isFormLoading() {
+  return ZOTLO_GLOBAL.formElement?.getAttribute('data-loading') === 'true';
 }
 
 export function isPlainObject(item: unknown) {
