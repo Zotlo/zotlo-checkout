@@ -91,7 +91,7 @@ export interface IZotloCheckoutEvents {
   onFail?: (error: FailEventData) => void;
 
   /** Triggers when a post payment offer request fails. `data` holds the offer itself. */
-  onOfferFail?: (error: FailEventData) => void;
+  onOfferFail?: (error: OfferFailEventData) => void;
 
   /** Triggers when form has an invalid field. */
   onInvalidForm?: (error: IFormInvalid) => void;
@@ -183,6 +183,17 @@ export interface IZotloCheckoutReturn {
 interface FailEventData {
   message?: string;
   data: Record<string, any>;
+}
+
+interface OfferFailEventData extends FailEventData {
+  /**
+   * Position of the failed offer among all offers of the payment, starting from 0
+   * (the index of `data` in the payment detail offers).
+   * Answered offers are not presented again, but they keep their position.
+   */
+  offerIndex: number;
+  /** Number of offers of the payment, answered ones included */
+  offerCount: number;
 }
 
 type TextStyle = {
@@ -693,6 +704,8 @@ export type FormConfig = {
   success: FormSuccess;
   /** Not available on the card update form */
   postPaymentOffers?: FormPostPaymentOffers;
+  /** Console preview only, position of the offer rendered on the post payment offers page */
+  previewOfferIndex?: number;
   paymentData?: FormPaymentData;
   packageInfo?: PackageInfoType;
   providerConfigs?: ProviderConfigs;
@@ -770,7 +783,13 @@ export type TransactionDetail = {
 }
 
 export type OffersObject = {
+  /** The offer was purchased, only then `transaction` is served */
   used: boolean;
+  /**
+   * The user purchased or declined the offer; always true when `used` is.
+   * An offer whose payment failed is not answered and can be tried again.
+   */
+  answered?: boolean;
   offerId: number;
   selectedCountry: string;
   period: number;
