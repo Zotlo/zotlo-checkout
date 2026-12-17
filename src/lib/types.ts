@@ -8,6 +8,7 @@ export enum PaymentProvider {
   CREDIT_CARD = 'creditCard',
   PIX = 'pix',
   ALIPAY = 'alipay',
+  XENDIT = 'xendit',
 };
 
 export enum PaymentResultStatus {
@@ -89,8 +90,15 @@ export interface IZotloCheckoutEvents {
   /** Triggers when a payment fails. */
   onFail?: (error: FailEventData) => void;
 
+  /**
+   * Triggers when an Apple Pay or Google Pay payment sheet is closed before the payment is
+   * authorized (e.g. the user dismissed it). Not triggered once the payment is authorized,
+   * as the payment may still complete then.
+   */
+  onCancel?: (data: CancelEventData) => void;
+
   /** Triggers when a post payment offer request fails. `data` holds the offer itself. */
-  onOfferFail?: (error: FailEventData) => void;
+  onOfferFail?: (error: OfferFailEventData) => void;
 
   /** Triggers when form has an invalid field. */
   onInvalidForm?: (error: IFormInvalid) => void;
@@ -125,6 +133,13 @@ export interface IZotloCheckoutParams {
 
   /** (Optional) Enable or disable the discount code entry field in the checkout form. Default is `false`. */
   enableDiscountCodeEntry?: boolean;
+
+  /**
+   * (Optional) Discount code to apply automatically when the form is loaded, e.g. a code from a campaign link.
+   * It enables the discount code entry field unless `enableDiscountCodeEntry` is set to `false`.
+   * A rejected code is shown in the field with its error and reported through `events.onFail`; the form stays usable.
+   */
+  discountCode?: string;
 
   /** You can customize your form on config with style parameter. If you do not define any parameters, the settings made in the Zotlo Console will apply by default. */
   style?: IZotloCheckoutStyle;
@@ -175,6 +190,21 @@ export interface IZotloCheckoutReturn {
 interface FailEventData {
   message?: string;
   data: Record<string, any>;
+}
+
+interface OfferFailEventData extends FailEventData {
+  /**
+   * Position of the failed offer among all offers of the payment, starting from 0
+   * (the index of `data` in the payment detail offers).
+   * Answered offers are not presented again, but they keep their position.
+   */
+  offerIndex: number;
+  /** Number of offers of the payment, answered ones included */
+  offerCount: number;
+}
+
+interface CancelEventData {
+  providerKey: PaymentProvider.APPLE_PAY | PaymentProvider.GOOGLE_PAY;
 }
 
 type TextStyle = {
@@ -479,6 +509,7 @@ export type FormGeneral = {
   showPaypal: boolean;
   showPix?: boolean;
   showAliPay?: boolean;
+  showXendit?: boolean;
   language: string;
   countryCode: string;
   currency: string;
@@ -684,6 +715,8 @@ export type FormConfig = {
   success: FormSuccess;
   /** Not available on the card update form */
   postPaymentOffers?: FormPostPaymentOffers;
+  /** Console preview only, position of the offer rendered on the post payment offers page */
+  previewOfferIndex?: number;
   paymentData?: FormPaymentData;
   packageInfo?: PackageInfoType;
   providerConfigs?: ProviderConfigs;
@@ -761,7 +794,13 @@ export type TransactionDetail = {
 }
 
 export type OffersObject = {
+  /** The offer was purchased, only then `transaction` is served */
   used: boolean;
+  /**
+   * The user purchased or declined the offer; always true when `used` is.
+   * An offer whose payment failed is not answered and can be tried again.
+   */
+  answered?: boolean;
   offerId: number;
   selectedCountry: string;
   period: number;

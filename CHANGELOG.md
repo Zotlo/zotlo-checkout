@@ -1,5 +1,46 @@
 # Changelog
 
+## v1.28.0
+
+[compare changes](https://github.com/Zotlo/zotlo-checkout/compare/v1.27.1...v1.28.0)
+
+### 🚀 Enhancements
+
+- **Z3-6920:** Render the selected offer on the console preview ([abd5539](https://github.com/Zotlo/zotlo-checkout/commit/abd5539))
+- **Z3-6924:** Add progress steps to the post payment offers page ([08e8830](https://github.com/Zotlo/zotlo-checkout/commit/08e8830))
+- **Z3-6924:** Present multiple post payment offers in sequence ([0a09a26](https://github.com/Zotlo/zotlo-checkout/commit/0a09a26))
+- **Z3-6924:** Follow the backend answered state for post payment offers ([a583b0a](https://github.com/Zotlo/zotlo-checkout/commit/a583b0a))
+- **Z3-6924:** Add offer position to onOfferFail and subscription details title ([df2dfb3](https://github.com/Zotlo/zotlo-checkout/commit/df2dfb3))
+
+### 🩹 Fixes
+
+- **Z3-6900:** Keep dLocal identity when switching tabs ([857a249](https://github.com/Zotlo/zotlo-checkout/commit/857a249))
+- **Z3-6921:** Skip business purchase validation for saved cards when unchecked ([459222f](https://github.com/Zotlo/zotlo-checkout/commit/459222f))
+
+### ❤️ Contributors
+
+- Yiğit Şahin
+
+## v1.27.1
+
+[compare changes](https://github.com/Zotlo/zotlo-checkout/compare/v1.27.0...v1.27.1)
+
+### 🚀 Enhancements
+
+- Add discountCode param to apply a discount code on load ([a7c7d6e](https://github.com/Zotlo/zotlo-checkout/commit/a7c7d6e))
+
+### 🩹 Fixes
+
+- Keep the discount field when its request gets no response ([4a71a80](https://github.com/Zotlo/zotlo-checkout/commit/4a71a80))
+
+### 🏡 Chore
+
+- Update CHANGELOG ([61b903d](https://github.com/Zotlo/zotlo-checkout/commit/61b903d))
+
+### ❤️ Contributors
+
+- Ilker ([@ilkerc](https://github.com/ilkerc))
+
 ## v1.27.0
 
 [compare changes](https://github.com/Zotlo/zotlo-checkout/compare/v1.26.0...v1.27.0)

@@ -10,9 +10,13 @@ import { loadFontsOnPage } from "../utils/fonts";
 import {
   getCountryByCode,
   getMaskByCode,
+  getPhoneMasks,
+  parsePhoneMaskAttribute,
+  setPhoneRuleCountry,
   preparePaymentMethods,
   setFormLoading,
   clearFormRedirectLock,
+  isFormLoading,
   setFormDisabled,
   debounce,
   handleSubscriberIdInputEventListeners,
@@ -54,6 +58,8 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
   // Uuid this instance got from /init. Sessions are stored per page, not per instance,
   // so unmount compares against it to avoid dropping another instance's session.
   let sessionId: string | undefined;
+  // Guards against duplicate submits (e.g. Enter pressed repeatedly while a payment is in flight)
+  let isSubmitting = false;
 
   // Any request made after the session expired (e.g. subscriberId register after the
   // form sat idle) gets a fresh session first instead of failing with 403105. Not on a
@@ -71,6 +77,9 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
   let destroySavedCardsEvents = null as (() => void) | null;
   let destroyBillingFormEvents = null as (() => void) | null;
   let destroyDiscountEvents = { discounted: null, undiscounted: null } as ReturnType<typeof useDiscount>;
+  // Applied on the first render only. The discount events are loaded again on every
+  // tab switch and price refresh, which must not send the code again.
+  let initialDiscountCode = params?.discountCode;
 
   async function reloadSession() {
     let next = { general: {}, settings: {}, design: {}, success: {}, providerConfigs: {} } as FormConfig;
@@ -91,7 +100,8 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
         useCookie: !!params?.useCookie,
         showSavedCards: params?.showSavedCards,
         quantitySetting: params?.quantitySetting,
-        enableDiscountCodeEntry: params?.enableDiscountCodeEntry,
+        // A discount code given on init needs the discount field to be applied and shown
+        enableDiscountCodeEntry: params?.enableDiscountCodeEntry ?? (params?.discountCode ? true : undefined),
         events: params.events
       });
       sessionId = getSession({ useCookie: !!params?.useCookie })?.id || undefined;
@@ -168,42 +178,47 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
 
     if (!validation.isValid) return;
 
-    if (import.meta.env.VITE_SDK_API_URL) {
-      if (!(await ensureSession())) return;
+    isSubmitting = true;
+    try {
+      if (import.meta.env.VITE_SDK_API_URL) {
+        if (!(await ensureSession())) return;
+        
+        const result = getFormValues(config);
+        const cardId = getActiveSavedCardId({ providerKey, config });
+        params.events?.onSubmit?.();
 
-      const result = getFormValues(config);
-      const cardId = getActiveSavedCardId({ providerKey, config });
-      params.events?.onSubmit?.();
+        getUserDataForIntegration({
+          registerType: config.settings.registerType,
+          subscriberId: result.subscriberId || config.general.subscriberId
+        }).then(({ user_data: fbSiteData, context: tiktokContext }) => {
+          window?.Facebook?.track('AddToCart', fbSiteData);
+          window?.Tiktok?.track('AddToCart', {
+            ...getEventData(),
+            ...tiktokContext
+          });
+        }).catch(e => Logger.captureException(e));
 
-      getUserDataForIntegration({
-        registerType: config.settings.registerType,
-        subscriberId: result.subscriberId || config.general.subscriberId
-      }).then(({ user_data: fbSiteData, context: tiktokContext }) => {
-        window?.Facebook?.track('AddToCart', fbSiteData);
-        window?.Tiktok?.track('AddToCart', {
-          ...getEventData(),
-          ...tiktokContext
-        });
-      }).catch(e => Logger.captureException(e));
-
-      try {
-        setFormLoading(true);
-        await sendPayment({
-          providerKey,
-          formData: {
-            packageId: params.packageId,
-            ...result,
-            ...(cardId && { cardId }),
-          },
-          params,
-          config,
-          refreshProviderConfigsFunction: refreshProviderConfigs
-        });
-      } catch (e) {
-        Logger.captureException(e);
-      } finally {
-        setFormLoading(false);
+        try {
+          setFormLoading(true);
+          await sendPayment({
+            providerKey,
+            formData: {
+              packageId: params.packageId,
+              ...result,
+              ...(cardId && { cardId }),
+            },
+            params,
+            config,
+            refreshProviderConfigsFunction: refreshProviderConfigs
+          });
+        } catch (e) {
+          Logger.captureException(e);
+        } finally {
+          setFormLoading(false);
+        }
       }
+    } finally {
+      isSubmitting = false;
     }
   }
 
@@ -212,6 +227,9 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
   }
 
   async function onClickSubmitButton(this: HTMLButtonElement, e: PointerEvent | MouseEvent) {
+    // Enter key triggers an implicit submit (synthetic click) which pointer-events: none does not block
+    if (isSubmitting || isFormLoading()) return;
+
     const isMouseClick = (e as PointerEvent)?.pointerId !== -1;
     const clickedProvider = this.dataset.provider as PaymentProvider;
     const providerKey = isMouseClick || config.design.theme === DesignTheme.HORIZONTAL
@@ -274,7 +292,8 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
 
     function handleTabClick(e: Event) {
       try {
-        const target = e.target as HTMLElement;
+        // currentTarget is always the button; target may be a child element (e.g. the label span)
+        const target = e.currentTarget as HTMLElement;
         const tabName = target.getAttribute('data-tab');
         const tabContent =  document.querySelector(`.zotlo-checkout [data-tab-content="${tabName}"]`) as HTMLElement;
 
@@ -305,7 +324,7 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
         } else {
           tabSubscriberIdContent?.setAttribute('data-tab-active', 'false');
         }
-        syncInputsOnTabs(tabName, ['subscriberId', 'discountCode']);
+        syncInputsOnTabs(tabName, ['subscriberId', 'discountCode', FORM_ITEMS.DLOCAL_IDENTITY.input.name]);
         initFormInputs();
       } catch (err) {
         Logger.captureException(err);
@@ -389,7 +408,8 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
         } else if (config.render === 'post-payment-offers') {
           createPostPaymentOffersPage({
             config,
-            paymentDetail: config.paymentDetail as PaymentDetail
+            paymentDetail: config.paymentDetail as PaymentDetail,
+            offerIndex: config.previewOfferIndex ?? 0
           })
         }
       }
@@ -407,8 +427,14 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
       // Refresh discount events
       destroyDiscountEvents.discounted?.();
       destroyDiscountEvents.undiscounted?.();
-      destroyDiscountEvents = useDiscount({ params, config, syncAllPrices });
+      loadDiscountEvents();
     }
+  }
+
+  function loadDiscountEvents() {
+    const initialCode = initialDiscountCode;
+    initialDiscountCode = undefined;
+    destroyDiscountEvents = useDiscount({ params, config, syncAllPrices, initialCode });
   }
 
   const onSubscriberIdEntered = debounce(async (event: InputEvent) => {
@@ -549,10 +575,14 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
       const country = getCountryByCode(code);
 
       if (country) {
-        const mask = getMaskByCode(country);
-        input.setAttribute('data-mask', mask);
-        maskItems[input.name].mask.updateOptions({ mask });
+        input.setAttribute('data-mask', getMaskByCode(country));
+        maskItems[input.name].mask.updateOptions({ mask: getPhoneMasks(country) });
         maskItems[input.name].updateValue();
+
+        // Validate the number against the selected country's masks
+        const rules = setPhoneRuleCountry(input.getAttribute('data-rules') || '', country.iso);
+        input.setAttribute('data-rules', rules);
+        validations[input.name]?.updateRule(rules);
       }
     }
 
@@ -611,8 +641,12 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
     function applyMaskAndValidation() {
       if (maskInputs) {
         for (const item of maskInputs as NodeListOf<HTMLInputElement>) {
+          const maskAttribute = item.getAttribute('data-mask') || '';
           maskItems[item.name] = maskInput(item, {
-            mask: item.getAttribute('data-mask') || '',
+            // Phone input carries every mask of the selected country
+            mask: Object.prototype.hasOwnProperty.call(item.dataset, 'phone')
+              ? parsePhoneMaskAttribute(maskAttribute)
+              : maskAttribute,
             // Identity number is masked by the country formatter (pattern may switch while typing)
             format: item.name === FORM_ITEMS.DLOCAL_IDENTITY.input.name
               ? (value: string) => formatDLocalIdentity(getDLocalIdentityCountry(config), value)
@@ -656,6 +690,11 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
               ].includes(item.name)) {
                 ZOTLO_GLOBAL.data.subscriberId = item.value;
               }
+
+              // Keep identity number in state so it survives tab switches
+              if (item.name === FORM_ITEMS.DLOCAL_IDENTITY.input.name) {
+                ZOTLO_GLOBAL.data.dLocalIdentity = item.value;
+              }
             }
           });
         }
@@ -681,7 +720,7 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
 
     destroyBillingFormEvents = handleBillingForm();
 
-    destroyDiscountEvents = useDiscount({ params, config, syncAllPrices });
+    loadDiscountEvents();
 
     formElement?.addEventListener('submit', handleForm);
     formInputs?.forEach((input) => {

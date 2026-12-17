@@ -14,22 +14,62 @@ function addAlphaToHex(hex: string, alpha: number) {
   return `#${cleanHex}${alphaHex}`;
 }
 
-export function createStyle(config: FormConfig) {
-  const { design, success, postPaymentOffers } = config;
-  /** Only the displayed offer is styled, each offer keeps its own settings */
-  const offerSettings = postPaymentOffers?.offersSettings?.[0];
+/**
+ * Variables of a single post payment offer. Each offer keeps its own settings and
+ * the displayed one is only known once the offers page is mounted, so these are
+ * set on the offer element itself rather than on the checkout root.
+ */
+export function getOfferStyleVariables(config: FormConfig, offerIndex: number): Record<string, string> {
+  if (!config.design) return {};
+
+  const offerSettings = config.postPaymentOffers?.offersSettings?.[offerIndex];
   const acceptButton = offerSettings?.acceptButton;
   const declineButton = offerSettings?.declineButton;
-  const {
-    fontFamily, backgroundColor, borderColor,
-    borderRadius, borderWidth, label
-  } = design || {}
 
   const refPriceStyle = offerSettings?.description?.referencePrice?.textStyle;
   const refPriceDecoration = [
     refPriceStyle?.underline ? 'underline' : '',
     !refPriceStyle || refPriceStyle.strikethrough ? 'line-through' : ''
   ].filter(Boolean).join(' ') || 'none';
+
+  const acceptBackgroundColor = acceptButton?.backgroundColor || '#765EF5';
+
+  return {
+    '--zc-offer-info-color': config.design.darkMode ? '#FFFFFF' : '#1A1822',
+    '--zc-offer-info-backgroundColor': addAlphaToHex(acceptBackgroundColor, 15),
+
+    /** The progress steps follow the offer's accept button */
+    '--zc-offer-progress-color': acceptBackgroundColor,
+    '--zc-offer-progress-lightColor': addAlphaToHex(acceptBackgroundColor, 12),
+
+    '--zc-offer-title-color': offerSettings?.title?.color || '#1A1822',
+    '--zc-offer-title-fontSize': `${offerSettings?.title?.fontSize || '19'}px`,
+    '--zc-offer-subtitle-color': offerSettings?.subtitle?.color || '#1A1822',
+    '--zc-offer-subtitle-fontSize': `${offerSettings?.subtitle?.fontSize || '14'}px`,
+    '--zc-offer-description-color': offerSettings?.description?.color || '#1A1822',
+    '--zc-offer-description-fontSize': `${offerSettings?.description?.fontSize || '14'}px`,
+    '--zc-offer-refPrice-fontWeight': refPriceStyle?.bold ? '700' : 'inherit',
+    '--zc-offer-refPrice-fontStyle': refPriceStyle?.italic ? 'italic' : 'normal',
+    '--zc-offer-refPrice-textDecoration': refPriceDecoration,
+    '--zc-offer-priceText-color': offerSettings?.priceText?.color || '#1A1822',
+    '--zc-offer-priceText-fontSize': `${offerSettings?.priceText?.fontSize || '14'}px`,
+
+    '--zc-offer-acceptButton-color': acceptButton?.color || '#FFFFFF',
+    '--zc-offer-acceptButton-backgroundColor': acceptBackgroundColor,
+    '--zc-offer-acceptButton-borderRadius': `${acceptButton?.borderRadius || '8'}px`,
+    '--zc-offer-acceptButton-fontSize': `${acceptButton?.fontSize || '14'}px`,
+
+    '--zc-offer-declineButton-color': declineButton?.color || '#1A1822',
+    '--zc-offer-declineButton-fontSize': `${declineButton?.fontSize || '10'}px`,
+  };
+}
+
+export function createStyle(config: FormConfig) {
+  const { design, success } = config;
+  const {
+    fontFamily, backgroundColor, borderColor,
+    borderRadius, borderWidth, label
+  } = design || {}
 
   const opacity = config.design.darkMode ? '4A' : '1A';
   const priceCardText = design?.priceCard?.textStyle;
@@ -97,29 +137,6 @@ export function createStyle(config: FormConfig) {
   --zc-success-button-hover-color: ${success?.button?.hover?.color || '#FFFFFF'};
   --zc-success-button-hover-borderColor: ${success?.button?.hover?.borderColor || '#301BA3'};
   --zc-success-button-hover-backgroundColor: ${success?.button?.hover?.backgroundColor || '#301BA3'};
-
-  --zc-offer-info-color: ${design?.darkMode ? '#FFFFFF' : '#1A1822'};
-  --zc-offer-info-backgroundColor: ${addAlphaToHex(acceptButton?.backgroundColor || '#765EF5', 15)};
-
-  --zc-offer-title-color: ${offerSettings?.title?.color || '#1A1822'};
-  --zc-offer-title-fontSize: ${offerSettings?.title?.fontSize || '19'}px;
-  --zc-offer-subtitle-color: ${offerSettings?.subtitle?.color || '#1A1822'};
-  --zc-offer-subtitle-fontSize: ${offerSettings?.subtitle?.fontSize || '14'}px;
-  --zc-offer-description-color: ${offerSettings?.description?.color || '#1A1822'};
-  --zc-offer-description-fontSize: ${offerSettings?.description?.fontSize || '14'}px;
-  --zc-offer-refPrice-fontWeight: ${refPriceStyle?.bold ? '700' : 'inherit'};
-  --zc-offer-refPrice-fontStyle: ${refPriceStyle?.italic ? 'italic' : 'normal'};
-  --zc-offer-refPrice-textDecoration: ${refPriceDecoration};
-  --zc-offer-priceText-color: ${offerSettings?.priceText?.color || '#1A1822'};
-  --zc-offer-priceText-fontSize: ${offerSettings?.priceText?.fontSize || '14'}px;
-
-  --zc-offer-acceptButton-color: ${acceptButton?.color || '#FFFFFF'};
-  --zc-offer-acceptButton-backgroundColor: ${acceptButton?.backgroundColor || '#765EF5'};
-  --zc-offer-acceptButton-borderRadius: ${acceptButton?.borderRadius || '8'}px;
-  --zc-offer-acceptButton-fontSize: ${acceptButton?.fontSize || '14'}px;
-
-  --zc-offer-declineButton-color: ${declineButton?.color || '#1A1822'};
-  --zc-offer-declineButton-fontSize: ${declineButton?.fontSize || '10'}px;
 
   --zc-priceCard-backgroundColor: ${addAlphaToHex(design?.priceCard?.backgroundColor ?? '#F6F7F9', design?.priceCard?.backgroundOpacity ?? 100)};
   --zc-priceCard-borderColor: ${design?.priceCard?.borderColor ?? '#E7EAEE'};
