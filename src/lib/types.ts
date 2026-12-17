@@ -90,6 +90,13 @@ export interface IZotloCheckoutEvents {
   /** Triggers when a payment fails. */
   onFail?: (error: FailEventData) => void;
 
+  /**
+   * Triggers when an Apple Pay or Google Pay payment sheet is closed before the payment is
+   * authorized (e.g. the user dismissed it). Not triggered once the payment is authorized,
+   * as the payment may still complete then.
+   */
+  onCancel?: (data: CancelEventData) => void;
+
   /** Triggers when a post payment offer request fails. `data` holds the offer itself. */
   onOfferFail?: (error: OfferFailEventData) => void;
 
@@ -194,6 +201,10 @@ interface OfferFailEventData extends FailEventData {
   offerIndex: number;
   /** Number of offers of the payment, answered ones included */
   offerCount: number;
+}
+
+interface CancelEventData {
+  providerKey: PaymentProvider.APPLE_PAY | PaymentProvider.GOOGLE_PAY;
 }
 
 type TextStyle = {
