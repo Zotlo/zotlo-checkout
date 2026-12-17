@@ -281,11 +281,21 @@ export function endPaymentSession(payload: {
  * purchase events nor onSuccess, so the offer flow can refresh the detail
  * without duplicating them.
  */
-export async function getPaymentDetail(params: IZotloCheckoutParams | IZotloCardParams) {
-  const { result, meta } = await CheckoutAPI.get("/payment/detail");
+export async function getPaymentDetail(
+  params: IZotloCheckoutParams | IZotloCardParams,
+  options: {
+    /** false for lookups bound to the session the payment was made in (post payment offers) */
+    renewSession?: boolean;
+    /** Skips onFail: after a successful payment a failed lookup is not a failed payment */
+    silent?: boolean;
+  } = {}
+) {
+  const { renewSession, silent } = options;
+  const { result, meta } = await CheckoutAPI.get("/payment/detail", { renewSession });
 
   if (meta?.errorCode) {
-    params.events?.onFail?.({ message: meta?.message, data: meta });
+    if (silent) Logger.captureException(toCapturableError({ result, meta }));
+    else params.events?.onFail?.({ message: meta?.message, data: meta });
     return null;
   }
 
@@ -429,10 +439,15 @@ async function handleApplePayPayment(payload: {
 
     const session = new ApplePaySession(2, paymentRequestPayload);
     let isSessionCancelled = false;
+    // Once authorized the payment may still complete, so closing the sheet is no cancel
+    let isPaymentAuthorized = false;
+    let isAbortedBySdk = false;
 
     const endSession = (abort = false) => {
       isApplePaySessionActive = false;
       if (abort) {
+        // The abort follows an error that onFail already reported
+        isAbortedBySdk = true;
         try { session.abort(); } catch { /* session already closed */ }
       }
     };
@@ -474,9 +489,12 @@ async function handleApplePayPayment(payload: {
     session.oncancel = () => {
       isSessionCancelled = true;
       isApplePaySessionActive = false;
+      if (isPaymentAuthorized || isAbortedBySdk) return;
+      params.events?.onCancel?.({ providerKey });
     };
 
     session.onpaymentauthorized = async (event: any) => {
+      isPaymentAuthorized = true;
       const applePayToken = JSON.stringify(event.payment?.token || {});
       const payload = {
         ...formPayload,
@@ -560,6 +578,7 @@ async function handleGooglePayPayment(payload: {
 
   if (isGooglePayRequestActive) return;
   isGooglePayRequestActive = true;
+  let isPaymentSheetOpen = false;
 
   try {
     // The button was rendered with a valid config, but a refresh after a failed payment
@@ -578,7 +597,9 @@ async function handleGooglePayPayment(payload: {
     const registerResponse = await registerPaymentUserIfNecessary(subscriberId, config, params);
     if (registerResponse?.meta?.errorCode) return;
 
+    isPaymentSheetOpen = true;
     const googleClientResponse = await getGooglePayClient()?.loadPaymentData?.(paymentDataRequest);
+    isPaymentSheetOpen = false;
     const transactionId = providerConfig?.transactionId;
     const checkoutPayload = {
       ...formPayload,
@@ -593,8 +614,12 @@ async function handleGooglePayPayment(payload: {
       refreshProviderConfigsFunction,
     });
   } catch (error: any) {
-    // Prevent user closing form error (pay.js rejects with { statusCode: "CANCELED" })
-    if (error?.toString()?.includes("AbortError") || error?.statusCode === "CANCELED") return;
+    // The user closed the payment sheet (pay.js rejects with { statusCode: "CANCELED" }):
+    // not an error, so it is reported as a cancel instead of a fail
+    if (error?.toString()?.includes("AbortError") || error?.statusCode === "CANCELED") {
+      if (isPaymentSheetOpen) params.events?.onCancel?.({ providerKey: PaymentProvider.GOOGLE_PAY });
+      return;
+    }
 
     // pay.js couldn't open its payment sheet popup (e.g. blocked in in-app browsers)
     // and rejects with this plain string. Expected on some browsers, so give a readable message

@@ -119,7 +119,7 @@ These parameters specify the parameters and descriptions used in the Zotlo Check
 | `events.onInvalidForm`  | no      | Triggers when form has an invalid field.                                                                                     |
 | `events.onError`        | no      | Triggers when pre-init errors occurs. Receives `{ meta, result }`; when no response was received, `meta.errorCode` is `NETWORK_ERROR`, `REQUEST_TIMEOUT` or `REQUEST_ABORTED`. |
 
-**Note:** For more details, please visit [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L107) file.
+**Note:** For more details, please visit [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L115) file.
 
 ### Custom Parameters
 Besides sending arbitrary parameters, you can associate your UTM data with the subscriber by passing a `utmData` object under `customParameters`:
@@ -160,7 +160,7 @@ Set `enableDiscountCodeEntry` to show the discount code field on the form. If yo
 - If the code is not valid, it stays in the field with its error message and `events.onFail` is triggered. The form stays usable, so the user can pay without it or enter another code.
 
 ## Events
-Please view [`IZotloCheckoutEvents`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L79) for full details on [src/lib/types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L79) file.
+Please view [`IZotloCheckoutEvents`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L80) for full details on [src/lib/types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L80) file.
 
 ### onLoad
 Triggers after form loaded.
@@ -169,7 +169,7 @@ Triggers after form loaded.
 onLoad?: (params: IFormLoad) => void;
 ```
 
-**Note:** You can see `params` details on type [`IFormLoad`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L851)
+**Note:** You can see `params` details on type [`IFormLoad`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L883)
 
 ```typescript
 {
@@ -208,7 +208,7 @@ Triggers after a successful payment.
 onSuccess?: (result: PaymentDetail) => void;
 ```
 
-**Note:** You can see `result` details on type [`PaymentDetail`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L790)
+**Note:** You can see `result` details on type [`PaymentDetail`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L822)
 
 ```typescript
 {
@@ -229,7 +229,7 @@ Triggers when a payment fails.
 ```typescript
 onFail?: (error: FailEventData) => void;
 ```
-**Note:** You can see `error` details on type [`FailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L182)
+**Note:** You can see `error` details on type [`FailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L190)
 
 ```typescript
 {
@@ -242,20 +242,41 @@ onFail?: (error: FailEventData) => void;
 }
 ```
 
-### onOfferFail
-Triggers when a post payment offer request fails. `error.data` holds the offer the decision was sent for.
+### onCancel
+Triggers when an Apple Pay or Google Pay payment sheet is closed before the payment is authorized (e.g. the user dismissed it). It is not triggered once the payment is authorized, as the payment may still complete then.
 
 ```typescript
-onOfferFail?: (error: FailEventData) => void;
+onCancel?: (data: CancelEventData) => void;
 ```
-**Note:** You can see `error` details on type [`FailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L182) and the offer on type [`OffersObject`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L770)
+**Note:** You can see `data` details on type [`CancelEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L206)
+
+```typescript
+{
+  ...
+  events: {
+    onCancel(data) {
+      console.log('Payment sheet closed:', data.providerKey) // 'applePay' | 'googlePay'
+    }
+  }
+}
+```
+
+### onOfferFail
+Triggers when a post payment offer request fails. `error.data` holds the offer the decision was sent for, `error.offerIndex` its index among the offers (starting from 0, like an array index) and `error.offerCount` the number of offers.
+
+Up to 3 offers are presented one after another, and every accept or decline is sent as its own request. A failed request does not end the offer flow: the event fires for that offer and the next offer is presented, so it can fire once for each offer. `offerIndex` is the index within all offers of the payment: an offer keeps it even when the offers before it were already answered and are not presented again.
+
+```typescript
+onOfferFail?: (error: OfferFailEventData) => void;
+```
+**Note:** You can see `error` details on type [`FailEventData`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L190) and the offer on type [`OffersObject`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L796)
 
 ```typescript
 {
   ...
   events: {
     onOfferFail(error) {
-      alert(error.message)
+      alert(`Offer ${error.offerIndex + 1} of ${error.offerCount} failed: ${error.message}`)
       console.log('Post payment offer failed to process:', error.data.offerId)
     }
   }
@@ -269,7 +290,7 @@ Triggers when form has an invalid field.
 onInvalidForm?: (error: IFormInvalid) => void;
 ```
 
-**Note:** You can see `error` details on type [`IFormInvalid`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L862)
+**Note:** You can see `error` details on type [`IFormInvalid`](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L894)
 
 
 ```typescript
@@ -307,7 +328,7 @@ checkout.unmount();
 ## Styling
 You can customize your form on config with `style` parameter. If you do not define any parameters, the settings made in the [Zotlo Console](https://console.zotlo.com) will apply by default.
 
-**Note:** For more details, please check `IZotloCheckoutStyle` on [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L55) file.
+**Note:** For more details, please check `IZotloCheckoutStyle` on [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L56) file.
 
 ```javascript
 {
@@ -453,4 +474,4 @@ These parameters specify the parameters and descriptions used in the Zotlo Card.
 | `events.onInvalidForm`    | no       | Triggers when form has an invalid field.                                                                                     |
 | `events.onError`          | no       | Triggers when pre-init errors occurs.                                                                                        |
 
-**Note:** For more details, please visit [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L867) file.
+**Note:** For more details, please visit [types.ts](https://github.com/Zotlo/zotlo-checkout/blob/master/src/lib/types.ts#L899) file.
