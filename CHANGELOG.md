@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.28.1
+
+[compare changes](https://github.com/Zotlo/zotlo-checkout/compare/v1.28.0...v1.28.1)
+
+### 🩹 Fixes
+
+- **Z3-6982:** Register subscriber before checkout on quick submit ([af9e927](https://github.com/Zotlo/zotlo-checkout/commit/af9e927))
+
+### ❤️ Contributors
+
+- Sinan Mutlu ([@SinanMtl](https://github.com/SinanMtl))
+
 ## v1.28.0
 
 [compare changes](https://github.com/Zotlo/zotlo-checkout/compare/v1.27.1...v1.28.0)

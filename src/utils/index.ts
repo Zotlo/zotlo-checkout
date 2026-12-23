@@ -357,10 +357,24 @@ export function mergeDeep(target: Record<string, any>, ...sources: Record<string
 
 export const debounce: any = (func: any, waitFor = 300) => {
   let timeoutId: ReturnType<typeof setTimeout>;
-  return function (this: any, ...args: any[]) {
+  let pendingCall: (() => any) | null = null;
+
+  function debounced(this: any, ...args: any[]) {
     clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => func.apply(this, args), waitFor);
+    pendingCall = () => {
+      pendingCall = null;
+      return func.apply(this, args);
+    };
+    timeoutId = setTimeout(pendingCall, waitFor);
+  }
+
+  // Runs the waiting call right away and returns its result; undefined when none is waiting
+  debounced.flush = () => {
+    clearTimeout(timeoutId);
+    return pendingCall?.();
   };
+
+  return debounced;
 }
 
 export function setFormDisabled(disabled = true) {
