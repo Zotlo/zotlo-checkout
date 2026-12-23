@@ -60,6 +60,11 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
   let sessionId: string | undefined;
   // Guards against duplicate submits (e.g. Enter pressed repeatedly while a payment is in flight)
   let isSubmitting = false;
+  // Register request (and the price refresh after it) started by typing the subscriber ID.
+  // Resolves to false when the user could not be registered.
+  let subscriberRegistration: Promise<boolean> | null = null;
+  // Input whose register got no response; the next submit has to try it again
+  let unregisteredInput: HTMLInputElement | null = null;
 
   // Any request made after the session expired (e.g. subscriberId register after the
   // form sat idle) gets a fresh session first instead of failing with 403105. Not on a
@@ -162,6 +167,36 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
     };
   }
 
+  // On trial packages the user is registered shortly after typing stops, so a quick submit
+  // (Enter, or a click right after typing) could send the payment before the register.
+  // Finishes the register first; returns false when the payment must not continue.
+  async function completeSubscriberRegistration(
+    providerKey: PaymentProvider,
+    shownPackageInfo: FormConfig['packageInfo']
+  ) {
+    const registration: Promise<boolean> | null = onSubscriberIdEntered.flush()
+      ?? subscriberRegistration
+      ?? (unregisteredInput && startSubscriberRegistration(unregisteredInput));
+    if (!registration || !config.packageInfo?.isProviderRefreshNecessary) return true;
+
+    setFormLoading(true);
+    try {
+      if (!(await registration)) return false;
+    } finally {
+      setFormLoading(false);
+    }
+
+    // The registered user may have used the trial before. The form shows the new price
+    // now, the user has to confirm it with another submit.
+    const isPriceChanged = shownPackageInfo?.totalPayableAmount !== config.packageInfo?.totalPayableAmount
+      || shownPackageInfo?.condition !== config.packageInfo?.condition;
+    if (isPriceChanged) return false;
+
+    // Wallet sheets only open directly from a user gesture, which is lost while waiting
+    const isWallet = [PaymentProvider.APPLE_PAY, PaymentProvider.GOOGLE_PAY].includes(providerKey);
+    return !isWallet || !!config.paymentData?.sandboxPayment;
+  }
+
   async function handleFormSubmit(providerKey: PaymentProvider = PaymentProvider.CREDIT_CARD) {
     // Reset form validations
     for (const validation of Object.values(validations)) {
@@ -181,8 +216,10 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
     isSubmitting = true;
     try {
       if (import.meta.env.VITE_SDK_API_URL) {
+        const shownPackageInfo = config.packageInfo;
         if (!(await ensureSession())) return;
-        
+        if (!(await completeSubscriberRegistration(providerKey, shownPackageInfo))) return;
+
         const result = getFormValues(config);
         const cardId = getActiveSavedCardId({ providerKey, config });
         params.events?.onSubmit?.();
@@ -437,28 +474,47 @@ async function createZotloCheckout(params: IZotloCheckoutParams): Promise<IZotlo
     destroyDiscountEvents = useDiscount({ params, config, syncAllPrices, initialCode });
   }
 
-  const onSubscriberIdEntered = debounce(async (event: InputEvent) => {
-    if (!import.meta.env.VITE_SDK_API_URL || !config.packageInfo?.isProviderRefreshNecessary) return;
-    const subscriberInput = event?.target as HTMLInputElement;
+  async function registerSubscriber(subscriberInput: HTMLInputElement): Promise<boolean> {
+    unregisteredInput = null;
+    if (!import.meta.env.VITE_SDK_API_URL || !config.packageInfo?.isProviderRefreshNecessary) return true;
     const subscriberId = subscriberInput?.value || '';
     const validationRules = subscriberInput?.dataset?.rules || '';
     const isValidSubscriberId = validatorInstance?.validate(subscriberId, validationRules)?.isValid;
-    if (!isValidSubscriberId) return;
+    if (!isValidSubscriberId) return false;
     try {
       setFormDisabled();
       const response = await registerPaymentUser(subscriberId, config, params);
       if (response?.meta?.errorCode) {
         activateDisabledSubscriberIdInputs();
         subscriberInput.focus();
-        return;
+        return false;
       }
+      // null: already registered. Without a meta it is a request error (e.g. timeout)
+      const isRegistered = response === null || !!response?.meta;
+      if (!isRegistered) unregisteredInput = subscriberInput;
       await syncAllPrices();
       setFormDisabled(false);
       subscriberInput.focus();
+      return isRegistered;
     } catch {
+      unregisteredInput = subscriberInput;
       setFormDisabled(false);
+      return false;
     }
-  }, 500);
+  }
+
+  function startSubscriberRegistration(subscriberInput: HTMLInputElement) {
+    const registration = registerSubscriber(subscriberInput).finally(() => {
+      if (subscriberRegistration === registration) subscriberRegistration = null;
+    });
+    subscriberRegistration = registration;
+    return registration;
+  }
+
+  const onSubscriberIdEntered = debounce(
+    (event: InputEvent) => startSubscriberRegistration(event?.target as HTMLInputElement),
+    500
+  );
 
   function handleBillingForm() {
     const formElement = ZOTLO_GLOBAL.formElement;
